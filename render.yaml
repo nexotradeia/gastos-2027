@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: gastos-maria
+    env: static
+    buildCommand: ""
+    staticPublishPath: .
