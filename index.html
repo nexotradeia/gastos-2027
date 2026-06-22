@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Gastos 2027</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green: #16a34a; --green-dark: #14532d;
+      --red: #dc2626; --blue: #2563eb; --orange: #ea580c;
+      --gray: #f3f4f6; --gray2: #e5e7eb;
+      --text: #111827; --muted: #6b7280; --white: #fff;
+      --radius: 12px; --shadow: 0 2px 12px rgba(0,0,0,0.08);
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--gray); color: var(--text); min-height: 100vh; font-size: 15px; }
+
+    /* HEADER */
+    .header { background: var(--green-dark); color: white; padding: 14px 16px; position: sticky; top: 0; z-index: 100; }
+    .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .header-title { font-size: 18px; font-weight: 700; }
+    .month-row { display: flex; gap: 8px; align-items: center; }
+    .month-row select { flex: 1; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: white; padding: 8px 10px; border-radius: 8px; font-size: 15px; font-weight: 600; appearance: none; cursor: pointer; }
+    .month-row select option { background: var(--green-dark); }
+    .btn-export { background: #f59e0b; color: white; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn-export:hover { background: #d97706; }
+
+    /* TABS */
+    .tabs { display: flex; background: white; border-bottom: 2px solid var(--gray2); overflow-x: auto; position: sticky; top: 98px; z-index: 99; -webkit-overflow-scrolling: touch; }
+    .tab { flex: none; padding: 11px 14px; border: none; background: none; font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; white-space: nowrap; }
+    .tab.active { color: var(--green); border-bottom-color: var(--green); font-weight: 700; }
+
+    /* CONTENIDO */
+    .content { padding: 14px; padding-bottom: 90px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* RESUMEN */
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .summary-card { background: white; border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+    .summary-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 4px; }
+    .summary-amount { font-size: 22px; font-weight: 700; }
+    .summary-amount.green { color: var(--green); }
+    .summary-amount.red { color: var(--red); }
+    .summary-amount.blue { color: var(--blue); }
+    .summary-amount.orange { color: var(--orange); }
+    .progress-section { background: white; border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); margin-bottom: 14px; }
+    .progress-title { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+    .progress-row { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+    .progress-label { font-size: 11px; color: var(--muted); width: 110px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .progress-bar { flex: 1; height: 6px; background: var(--gray2); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; border-radius: 3px; }
+    .progress-fill.red { background: var(--red); }
+    .progress-fill.green { background: var(--green); }
+    .progress-value { font-size: 11px; font-weight: 600; width: 56px; text-align: right; flex-shrink: 0; }
+
+    /* FORMULARIOS */
+    .section-card { background: white; border-radius: var(--radius); margin-bottom: 12px; box-shadow: var(--shadow); overflow: hidden; }
+    .section-header { padding: 12px 14px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: space-between; }
+    .section-header.green { background: #f0fdf4; color: var(--green-dark); }
+    .section-header.red { background: #fef2f2; color: var(--red); }
+    .section-header.blue { background: #eff6ff; color: var(--blue); }
+    .section-header.orange { background: #fff7ed; color: var(--orange); }
+    .section-total { font-size: 14px; }
+    .field-row { display: flex; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--gray); gap: 10px; }
+    .field-row:last-child { border-bottom: none; }
+    .field-label { flex: 1; font-size: 13px; color: var(--text); }
+    .field-input { width: 110px; text-align: right; border: 1px solid var(--gray2); border-radius: 8px; padding: 7px 9px; font-size: 15px; font-weight: 600; color: var(--text); background: white; }
+    .field-input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 2px rgba(22,163,74,0.15); }
+
+    /* BARRA DE GUARDADO */
+    .save-bar { position: fixed; bottom: 0; left: 0; right: 0; background: white; padding: 10px 14px; border-top: 1px solid var(--gray2); display: flex; gap: 10px; z-index: 200; }
+    .btn-save { flex: 1; background: var(--green); color: white; border: none; border-radius: 10px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    .btn-save:hover { background: var(--green-dark); }
+
+    /* MODAL EXPORTAR */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 500; align-items: flex-end; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: white; border-radius: 20px 20px 0 0; padding: 24px 20px; width: 100%; max-width: 480px; }
+    .modal h3 { font-size: 18px; margin-bottom: 8px; }
+    .modal p { font-size: 14px; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
+    .upload-area { border: 2px dashed var(--gray2); border-radius: var(--radius); padding: 28px; text-align: center; cursor: pointer; margin-bottom: 16px; transition: border-color 0.2s; }
+    .upload-area:hover { border-color: var(--green); }
+    .upload-area input { display: none; }
+    .upload-icon { font-size: 36px; margin-bottom: 8px; }
+    .upload-text { font-size: 14px; color: var(--muted); }
+    .upload-filename { font-size: 13px; font-weight: 600; color: var(--green); margin-top: 6px; }
+    .btn-do-export { width: 100%; background: var(--green); color: white; border: none; border-radius: 10px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer; margin-bottom: 10px; }
+    .btn-do-export:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-cancel { width: 100%; background: var(--gray); color: var(--text); border: none; border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .export-note { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 12px; line-height: 1.4; }
+
+    /* TOAST */
+    .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: white; padding: 11px 22px; border-radius: 10px; font-size: 14px; font-weight: 600; z-index: 999; opacity: 0; transition: opacity 0.3s; white-space: nowrap; max-width: 90vw; }
+    .toast.show { opacity: 1; }
+    .toast.success { background: var(--green); }
+    .toast.error { background: var(--red); }
+
+    /* CHIP "guardado local" */
+    .local-badge { display: inline-block; background: #fef9c3; color: #854d0e; border-radius: 6px; font-size: 11px; font-weight: 600; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-top">
+    <div class="header-title">💰 Gastos 2027 <span class="local-badge">LOCAL</span></div>
+    <button class="btn-export" onclick="openExportModal()">📥 Exportar Excel</button>
+  </div>
+  <div class="month-row">
+    <select id="month-select" onchange="onMonthChange()">
+      <option value="ENERO">Enero</option>
+      <option value="FEBRERO">Febrero</option>
+      <option value="MARZO">Marzo</option>
+      <option value="ABRIL">Abril</option>
+      <option value="MAYO">Mayo</option>
+      <option value="JUNIO">Junio</option>
+      <option value="JULIO">Julio</option>
+      <option value="AGOSTO">Agosto</option>
+      <option value="SEPTIEMBRE">Septiembre</option>
+      <option value="OCTUBRE">Octubre</option>
+      <option value="NOVIEMBRE">Noviembre</option>
+      <option value="DICIEMBRE">Diciembre</option>
+    </select>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" data-tab="resumen">📊 Resumen</button>
+  <button class="tab" data-tab="ingresos">💵 Ingresos</button>
+  <button class="tab" data-tab="gastos">💸 Gastos</button>
+  <button class="tab" data-tab="inversiones">📈 Inversiones</button>
+  <button class="tab" data-tab="cheque">💼 Cheque</button>
+</div>
+
+<!-- CONTENIDO -->
+<div class="content">
+
+  <!-- RESUMEN -->
+  <div class="tab-panel active" id="panel-resumen">
+    <div class="summary-grid">
+      <div class="summary-card">
+        <div class="summary-label">💵 Ingresos</div>
+        <div class="summary-amount green" id="sum-ingresos">$0</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">💸 Gastos</div>
+        <div class="summary-amount red" id="sum-gastos">$0</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">📈 Inversiones</div>
+        <div class="summary-amount blue" id="sum-inversiones">$0</div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">💰 Sobrante</div>
+        <div class="summary-amount orange" id="sum-sobrante">$0</div>
+      </div>
+    </div>
+    <div class="progress-section">
+      <div class="progress-title">Gastos por categoría</div>
+      <div id="progress-categories"></div>
+    </div>
+  </div>
+
+  <!-- INGRESOS -->
+  <div class="tab-panel" id="panel-ingresos">
+    <div class="section-card">
+      <div class="section-header green">
+        <span>💵 Ingresos</span>
+        <span class="section-total" id="total-ingresos-hdr">$0</span>
+      </div>
+      <div id="fields-ingresos"></div>
+    </div>
+  </div>
+
+  <!-- GASTOS -->
+  <div class="tab-panel" id="panel-gastos">
+    <div id="fields-gastos"></div>
+  </div>
+
+  <!-- INVERSIONES -->
+  <div class="tab-panel" id="panel-inversiones">
+    <div id="fields-inversiones"></div>
+  </div>
+
+  <!-- CHEQUE -->
+  <div class="tab-panel" id="panel-cheque">
+    <div class="section-card">
+      <div class="section-header orange">
+        <span>💼 Desglose de cheque — Maria</span>
+      </div>
+      <div id="fields-cheque"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- GUARDAR -->
+<div class="save-bar">
+  <button class="btn-save" onclick="saveLocal()">💾 Guardar</button>
+</div>
+
+<!-- MODAL EXPORTAR -->
+<div class="modal-overlay" id="export-modal">
+  <div class="modal">
+    <h3>📥 Exportar a Excel</h3>
+    <p>Sube tu archivo <strong>GASTOS 2027.xlsx</strong> y la app lo actualiza con todos los datos guardados. Luego lo descargas y lo subes a OneDrive.</p>
+    <div class="upload-area" onclick="document.getElementById('file-input').click()">
+      <input type="file" id="file-input" accept=".xlsx" onchange="onFileSelected(this)">
+      <div class="upload-icon">📂</div>
+      <div class="upload-text">Toca para seleccionar el archivo</div>
+      <div class="upload-filename" id="file-name"></div>
+    </div>
+    <div class="export-note">El archivo original no se modifica — recibes una copia actualizada para descargar.</div>
+    <button class="btn-do-export" id="btn-do-export" onclick="doExport()" disabled>⬇️ Actualizar y Descargar</button>
+    <button class="btn-cancel" onclick="closeExportModal()">Cancelar</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// ESTRUCTURA DEL EXCEL
+// ============================================================
+const MONTH_COLS = {
+  ENERO:'C',FEBRERO:'D',MARZO:'E',ABRIL:'F',MAYO:'G',JUNIO:'H',
+  JULIO:'I',AGOSTO:'J',SEPTIEMBRE:'K',OCTUBRE:'L',NOVIEMBRE:'M',DICIEMBRE:'N'
+};
+
+const INGRESOS = [
+  {name:'MARIA',row:6},{name:'ARGELIA',row:7},{name:'LYFT',row:8},
+  {name:'UBER',row:9},{name:'DASH',row:10},{name:'VENTAS',row:11},
+  {name:'TAXES MARIA',row:12},{name:'TAXES ARGELIA',row:13},
+  {name:'BONOS TARJETAS',row:14},{name:'REEMBOLSOS',row:15},
+  {name:'REWARDS',row:16},{name:'401K',row:17},
+  {name:'THINKORSWIN',row:18},{name:'AMEX INTERES',row:19},{name:'REKUTEN',row:20},
+];
+
+const GASTOS = [
+  {category:'VIVIENDA Y SERVICIOS',items:[
+    {name:'RENTA',row:26},{name:'LUZ',row:27},{name:'INTERNET',row:28},
+    {name:'CABLE',row:29},{name:'CELULAR',row:30},
+  ]},
+  {category:'TRANSPORTE',items:[
+    {name:'UBER-LYFT',row:33},{name:'GASOLINA',row:34},{name:'SUNPASS',row:35},
+    {name:'AUTO LEASE',row:36},{name:'MANTENIMIENTO AUTO',row:37},
+    {name:'MULTAS',row:38},{name:'SEGURO DEL CARRO',row:39},
+  ]},
+  {category:'ALIMENTACIÓN',items:[
+    {name:'MERCADO',row:42},{name:'MERCADO POR INTERNET',row:43},
+    {name:'COMIDA HECHA',row:44},{name:'SALIR A COMER',row:45},
+  ]},
+  {category:'SALUD',items:[
+    {name:'DENTISTA',row:48},{name:'OFTALMÓLOGO',row:49},
+    {name:'MÉDICO',row:50},{name:'PASTILLAS',row:51},{name:'LÁSER',row:52},
+  ]},
+  {category:'CUIDADO PERSONAL',items:[
+    {name:'GYM',row:55},{name:'HAIR',row:56},{name:'MASAJES',row:57},
+    {name:'CEJAS',row:58},{name:'ROPA',row:59},
+  ]},
+  {category:'SUSCRIPCIONES',items:[
+    {name:'NETFLIX',row:62},{name:'AMAZON PRIME',row:63},
+    {name:'APPLE CLOUD',row:64},{name:'PÁGINA WEB',row:65},
+    {name:'MEMBRESÍAS TARJETAS',row:66},
+  ]},
+  {category:'COMPRAS',items:[
+    {name:'AMAZON-EBAY-WALMART',row:69},{name:'IPHONE 17',row:70},
+    {name:'COSAS VARIAS',row:71},
+  ]},
+  {category:'SEGUROS',items:[
+    {name:'SEGURO MARIA',row:74},{name:'SEGURO ARGELIA',row:75},
+    {name:'FUNERAL HERITAGE',row:76},
+  ]},
+  {category:'FAMILIA / APOYO',items:[
+    {name:'MAMÁ (COSAS)',row:79},{name:'CASH MAMÁ',row:80},
+    {name:'VENEZUELA',row:81},
+  ]},
+];
+
+const INVERSIONES = [
+  {category:'Inversiones',items:[
+    {name:'AMEX',row:88},{name:'ROTH IRA',row:89},
+    {name:'FIDELITY BROKER',row:90},{name:'THINKORSWIM',row:91},
+  ]},
+  {category:'Plan de Ahorro',items:[
+    {name:'401K',row:94},{name:'DIVIDENDOS',row:95},
+  ]},
+];
+
+const CHEQUE = [
+  {name:'HORAS TRABAJADAS',row:121},{name:'TARIFA POR HORA',row:122},
+  {name:'IMPUESTO FEDERAL RETENIDO',row:123},{name:'SEGURO SOCIAL RETENIDO',row:124},
+  {name:'MEDICARE RETENIDO',row:125},{name:'OTRAS DEDUCCIONES',row:126},
+  {name:'401K (APORTACIÓN)',row:127},{name:'CHEQUE RECIBIDO (REAL)',row:128},
+];
+
+// ============================================================
+// ESTADO
+// ============================================================
+const MONTHS = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+let currentMonth = MONTHS[new Date().getMonth()];
+let selectedFile = null;
+
+// localStorage key: gastos2027_data
+function loadStorage() {
+  try { return JSON.parse(localStorage.getItem('gastos2027_data') || '{}'); } catch(e) { return {}; }
+}
+function saveStorage(data) {
+  localStorage.setItem('gastos2027_data', JSON.stringify(data));
+}
+
+// ============================================================
+// CONSTRUIR FORMULARIOS (solo una vez)
+// ============================================================
+function buildForms() {
+  document.getElementById('fields-ingresos').innerHTML =
+    INGRESOS.map(i => fieldRow(i.name, `ing_${i.row}`)).join('');
+
+  document.getElementById('fields-gastos').innerHTML =
+    GASTOS.map(cat => `
+      <div class="section-card">
+        <div class="section-header red">
+          <span>${cat.category}</span>
+          <span class="section-total" id="ctot_${cat.category.replace(/\W/g,'_')}">$0</span>
+        </div>
+        ${cat.items.map(i => fieldRow(i.name, `gas_${i.row}`)).join('')}
+      </div>`).join('');
+
+  document.getElementById('fields-inversiones').innerHTML =
+    INVERSIONES.map(cat => `
+      <div class="section-card">
+        <div class="section-header blue">
+          <span>${cat.category}</span>
+          <span class="section-total" id="itot_${cat.category.replace(/\W/g,'_')}">$0</span>
+        </div>
+        ${cat.items.map(i => fieldRow(i.name, `inv_${i.row}`)).join('')}
+      </div>`).join('');
+
+  document.getElementById('fields-cheque').innerHTML =
+    CHEQUE.map(i => fieldRow(i.name, `cheq_${i.row}`)).join('');
+
+  document.querySelectorAll('.field-input').forEach(inp => {
+    inp.addEventListener('input', updateTotals);
+  });
+}
+
+function fieldRow(label, id) {
+  return `<div class="field-row">
+    <label class="field-label" for="${id}">${label}</label>
+    <input class="field-input" type="number" id="${id}" min="0" step="0.01" value="" inputmode="decimal" placeholder="0">
+  </div>`;
+}
+
+// ============================================================
+// CARGAR / GUARDAR MES
+// ============================================================
+function loadMonth() {
+  const data = loadStorage();
+  const monthData = data[currentMonth] || {};
+  const allFields = getAllFields();
+  allFields.forEach(f => {
+    const el = document.getElementById(f.id);
+    if (el) el.value = monthData[f.id] != null ? monthData[f.id] : '';
+  });
+  updateTotals();
+}
+
+function saveLocal() {
+  const data = loadStorage();
+  if (!data[currentMonth]) data[currentMonth] = {};
+  const allFields = getAllFields();
+  allFields.forEach(f => {
+    const el = document.getElementById(f.id);
+    if (el) {
+      const v = parseFloat(el.value);
+      if (!isNaN(v) && v !== 0) data[currentMonth][f.id] = v;
+      else delete data[currentMonth][f.id];
+    }
+  });
+  saveStorage(data);
+  showToast('✅ Guardado en tu teléfono', 'success');
+}
+
+function getAllFields() {
+  return [
+    ...INGRESOS.map(i => ({id:`ing_${i.row}`,row:i.row})),
+    ...GASTOS.flatMap(c => c.items.map(i => ({id:`gas_${i.row}`,row:i.row}))),
+    ...INVERSIONES.flatMap(c => c.items.map(i => ({id:`inv_${i.row}`,row:i.row}))),
+    ...CHEQUE.map(i => ({id:`cheq_${i.row}`,row:i.row})),
+  ];
+}
+
+function onMonthChange() {
+  currentMonth = document.getElementById('month-select').value;
+  loadMonth();
+}
+
+// ============================================================
+// TOTALES EN PANTALLA
+// ============================================================
+function updateTotals() {
+  const totalIng = sum(INGRESOS.map(i => val(`ing_${i.row}`)));
+
+  let totalGas = 0;
+  GASTOS.forEach(cat => {
+    const catSum = sum(cat.items.map(i => val(`gas_${i.row}`)));
+    totalGas += catSum;
+    const el = document.getElementById(`ctot_${cat.category.replace(/\W/g,'_')}`);
+    if (el) el.textContent = fmt(catSum);
+  });
+
+  let totalInv = 0;
+  INVERSIONES.forEach(cat => {
+    const catSum = sum(cat.items.map(i => val(`inv_${i.row}`)));
+    totalInv += catSum;
+    const el = document.getElementById(`itot_${cat.category.replace(/\W/g,'_')}`);
+    if (el) el.textContent = fmt(catSum);
+  });
+
+  const sobrante = totalIng - totalGas;
+  document.getElementById('sum-ingresos').textContent = fmt(totalIng);
+  document.getElementById('sum-gastos').textContent = fmt(totalGas);
+  document.getElementById('sum-inversiones').textContent = fmt(totalInv);
+  document.getElementById('sum-sobrante').textContent = fmt(Math.abs(sobrante));
+  document.getElementById('total-ingresos-hdr').textContent = fmt(totalIng);
+
+  const sobEl = document.getElementById('sum-sobrante');
+  sobEl.className = `summary-amount ${sobrante >= 0 ? 'green' : 'red'}`;
+
+  // Barras de progreso
+  document.getElementById('progress-categories').innerHTML = GASTOS.map(cat => {
+    const catSum = sum(cat.items.map(i => val(`gas_${i.row}`)));
+    const pct = totalGas > 0 ? Math.min(100, catSum / totalGas * 100) : 0;
+    return `<div class="progress-row">
+      <span class="progress-label">${cat.category}</span>
+      <div class="progress-bar"><div class="progress-fill red" style="width:${pct}%"></div></div>
+      <span class="progress-value">${fmt(catSum)}</span>
+    </div>`;
+  }).join('');
+}
+
+function val(id) { return parseFloat(document.getElementById(id)?.value) || 0; }
+function sum(arr) { return arr.reduce((a,b) => a+b, 0); }
+function fmt(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
+
+// ============================================================
+// EXPORTAR A EXCEL (SheetJS)
+// ============================================================
+function openExportModal() {
+  document.getElementById('export-modal').classList.add('open');
+}
+function closeExportModal() {
+  document.getElementById('export-modal').classList.remove('open');
+  selectedFile = null;
+  document.getElementById('file-name').textContent = '';
+  document.getElementById('btn-do-export').disabled = true;
+  document.getElementById('file-input').value = '';
+}
+
+function onFileSelected(input) {
+  if (input.files && input.files[0]) {
+    selectedFile = input.files[0];
+    document.getElementById('file-name').textContent = '✓ ' + selectedFile.name;
+    document.getElementById('btn-do-export').disabled = false;
+  }
+}
+
+async function doExport() {
+  if (!selectedFile) return;
+  const btn = document.getElementById('btn-do-export');
+  btn.disabled = true;
+  btn.textContent = '⏳ Procesando...';
+
+  try {
+    const arrayBuffer = await selectedFile.arrayBuffer();
+    const workbook = XLSX.read(arrayBuffer, { type: 'array', cellFormula: true, cellStyles: true });
+    const sheet = workbook.Sheets['2027'];
+
+    if (!sheet) {
+      showToast('No encontré la hoja "2027" en el archivo', 'error');
+      btn.disabled = false;
+      btn.textContent = '⬇️ Actualizar y Descargar';
+      return;
+    }
+
+    const data = loadStorage();
+    let cellsUpdated = 0;
+
+    // Actualizar todas las celdas de todos los meses con datos
+    Object.keys(data).forEach(month => {
+      const col = MONTH_COLS[month];
+      if (!col) return;
+      const monthData = data[month];
+
+      const allFields = getAllFields();
+      allFields.forEach(f => {
+        if (monthData[f.id] != null) {
+          const cellAddr = `${col}${f.row}`;
+          sheet[cellAddr] = { t: 'n', v: parseFloat(monthData[f.id]) || 0 };
+          cellsUpdated++;
+        }
+      });
+    });
+
+    // Descargar
+    const out = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', cellStyles: true });
+    const blob = new Blob([out], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'GASTOS 2027 - ACTUALIZADO.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+
+    closeExportModal();
+    showToast(`✅ Excel actualizado con ${cellsUpdated} valores`, 'success');
+  } catch(e) {
+    console.error(e);
+    showToast('Error al procesar el archivo', 'error');
+  }
+
+  btn.disabled = false;
+  btn.textContent = '⬇️ Actualizar y Descargar';
+}
+
+// ============================================================
+// TABS
+// ============================================================
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(`panel-${tab.dataset.tab}`)?.classList.add('active');
+  });
+});
+
+// Cerrar modal al tocar fuera
+document.getElementById('export-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeExportModal();
+});
+
+// ============================================================
+// TOAST
+// ============================================================
+let toastTimer;
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ============================================================
+// INICIO
+// ============================================================
+const select = document.getElementById('month-select');
+select.value = currentMonth;
+buildForms();
+loadMonth();
+</script>
+</body>
+</html>
